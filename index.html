@@ -281,80 +281,171 @@ body{font-family:'Nunito',sans-serif;color:var(--ink);font-size:15px;line-height
 </head>
 <body>
 
-<!-- ── FIREBASE SDK (modular, exposed on window.urFB) ── -->
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { getFirestore, doc, setDoc, getDoc, collection, getDocs, deleteDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+<!-- ── CLOUD LAYER (PocketBase on Urban Roti NAS, exposed on window.urFB) ── -->
+<script>
+(function(){
+  var PB_URL = 'https://urbanroti.synology.me';
+  var COLL = 'ur_docs';
+  var TK = 'ur_pb_token', MK = 'ur_pb_model';
 
-const firebaseConfig = {
-  apiKey: "AIzaSyDfZDbsmvisd60A4dzu3nh4azpshN6DVWc",
-  authDomain: "urban-roti-catering.firebaseapp.com",
-  projectId: "urban-roti-catering",
-  storageBucket: "urban-roti-catering.firebasestorage.app",
-  messagingSenderId: "24497950399",
-  appId: "1:24497950399:web:d0248afe9fbca10c12800a",
-  measurementId: "G-TLWVVNE8DR"
-};
-const app = initializeApp(firebaseConfig);
-const fbAuth = getAuth(app);
-const fbDB = getFirestore(app);
+  var token = '', model = null;
+  try { token = localStorage.getItem(TK) || ''; model = JSON.parse(localStorage.getItem(MK) || 'null'); } catch(e){}
+  var listeners = [];
 
-window.urFB = {
-  ready: true,
-  currentUser: null,
-  onAuthStateChanged: (cb) => onAuthStateChanged(fbAuth, cb),
-  signIn: (email, pw) => signInWithEmailAndPassword(fbAuth, email, pw),
-  signUp: (email, pw) => createUserWithEmailAndPassword(fbAuth, email, pw),
-  signOut: () => signOut(fbAuth),
-  resetPassword: (email) => sendPasswordResetEmail(fbAuth, email),
-  // Save a single doc
-  saveDoc: async (uid, col, item) => {
-    if (!uid || !item || !item.id) return { ok: false, err: 'missing-args' };
-    try { 
-      await setDoc(doc(fbDB, 'users', uid, col, item.id), item); 
-      return { ok: true };
-    }
-    catch(e) { 
-      console.warn('Cloud save failed:', e.message); 
-      return { ok: false, err: e.message };
-    }
-  },
-  // Save many docs — INDIVIDUALLY (not batch) so one bad doc doesn't kill the whole sync
-  saveMany: async (uid, col, items) => {
-    if (!uid || !items?.length) return { ok: 0, fail: 0, errors: [] };
-    var ok = 0, fail = 0, errors = [];
-    for (const item of items) {
-      if (!item || !item.id) continue;
-      try {
-        await setDoc(doc(fbDB, 'users', uid, col, item.id), item);
-        ok++;
-      } catch(e) {
-        fail++;
-        errors.push({ id: item.id, msg: e.message });
-        console.warn('Cloud save failed for', item.id, ':', e.message);
-      }
-    }
-    return { ok, fail, errors };
-  },
-  // Load all docs from a user collection
-  loadAll: async (uid, col) => {
-    if (!uid) return [];
+  function toUser(m){ return m ? { uid: m.id, email: m.email || '' } : null; }
+  function setAuth(t, m){
+    token = t || ''; model = m || null;
     try {
-      const snap = await getDocs(collection(fbDB, 'users', uid, col));
-      const items = [];
-      snap.forEach(d => items.push(d.data()));
-      return items;
-    } catch(e) { console.warn('Cloud load failed:', e.message); return []; }
-  },
-  // Delete a doc
-  deleteOne: async (uid, col, id) => {
-    if (!uid || !id) return;
-    try { await deleteDoc(doc(fbDB, 'users', uid, col, id)); }
-    catch(e) { console.warn('Cloud delete failed:', e.message); }
+      if (token) { localStorage.setItem(TK, token); localStorage.setItem(MK, JSON.stringify(model)); }
+      else { localStorage.removeItem(TK); localStorage.removeItem(MK); }
+    } catch(e){}
+    var u = toUser(model);
+    listeners.forEach(function(cb){ try { cb(u); } catch(e){ console.warn(e); } });
   }
-};
-window.dispatchEvent(new Event('urFBReady'));
+
+  async function api(path, opts){
+    opts = opts || {};
+    var headers = Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: token } : {}, opts.headers || {});
+    var res;
+    try { res = await fetch(PB_URL + path, Object.assign({}, opts, { headers: headers })); }
+    catch(e){ var ne = new Error('network error'); ne.network = true; throw ne; }
+    var body = null;
+    try { body = await res.json(); } catch(e){}
+    if (!res.ok) {
+      var err = new Error((body && body.message) || ('HTTP ' + res.status));
+      err.status = res.status; err.body = body;
+      throw err;
+    }
+    return body;
+  }
+
+  // Validate stored session once at start. Offline = keep the stored session so the app still opens.
+  var initDone = (async function(){
+    if (!token) return;
+    try {
+      var r = await api('/api/collections/users/auth-refresh', { method: 'POST' });
+      token = r.token; model = r.record;
+      try { localStorage.setItem(TK, token); localStorage.setItem(MK, JSON.stringify(model)); } catch(e){}
+    } catch(e){
+      if (!e.network) { token = ''; model = null; try { localStorage.removeItem(TK); localStorage.removeItem(MK); } catch(x){} }
+    }
+  })();
+
+  // Writes run one at a time so two quick saves never create duplicate records.
+  var queue = Promise.resolve();
+  function enqueue(fn){ var p = queue.then(fn, fn); queue = p.catch(function(){}); return p; }
+
+  var idx = {};     // col -> { itemId: recordId }
+  var sent = {};    // col -> { itemId: last JSON saved }
+
+  async function loadIndex(col){
+    var map = {}, page = 1;
+    while (true) {
+      var r = await api('/api/collections/' + COLL + '/records?page=' + page + '&perPage=500&fields=id,itemId&filter=' + encodeURIComponent('col="' + col + '"'));
+      (r.items || []).forEach(function(x){ map[x.itemId] = x.id; });
+      if (page >= (r.totalPages || 1)) break;
+      page++;
+    }
+    idx[col] = map;
+    return map;
+  }
+
+  async function upsert(uid, col, item){
+    var json = JSON.stringify(item);
+    sent[col] = sent[col] || {};
+    if (sent[col][item.id] === json) return;                 // unchanged, skip
+    if (!idx[col]) await loadIndex(col);
+    var rid = idx[col][item.id];
+    if (rid) {
+      await api('/api/collections/' + COLL + '/records/' + rid, { method: 'PATCH', body: JSON.stringify({ data: item }) });
+    } else {
+      var rec = await api('/api/collections/' + COLL + '/records', { method: 'POST', body: JSON.stringify({ owner: uid, col: col, itemId: item.id, data: item }) });
+      idx[col][item.id] = rec.id;
+    }
+    sent[col][item.id] = json;
+  }
+
+  window.urFB = {
+    ready: true,
+    currentUser: null,
+    onAuthStateChanged: function(cb){
+      listeners.push(cb);
+      initDone.then(function(){ cb(toUser(model)); });
+      return function(){ listeners = listeners.filter(function(x){ return x !== cb; }); };
+    },
+    signIn: async function(email, pw){
+      try {
+        var r = await api('/api/collections/users/auth-with-password', { method: 'POST', body: JSON.stringify({ identity: email, password: pw }) });
+        idx = {}; sent = {};
+        setAuth(r.token, r.record);
+      } catch(e){
+        if (e.network) throw e;
+        throw new Error('invalid-credential');
+      }
+    },
+    signUp: async function(email, pw){
+      try {
+        await api('/api/collections/users/records', { method: 'POST', body: JSON.stringify({ email: email, password: pw, passwordConfirm: pw }) });
+      } catch(e){
+        if (e.network) throw e;
+        if (e.status === 403 || e.status === 401) throw new Error('Sign-up is turned off. Ask the administrator to create your account.');
+        throw new Error(e.message || 'Could not create account');
+      }
+      return window.urFB.signIn(email, pw);
+    },
+    signOut: async function(){ idx = {}; sent = {}; setAuth('', null); },
+    resetPassword: async function(email){
+      try { await api('/api/collections/users/request-password-reset', { method: 'POST', body: JSON.stringify({ email: email }) }); }
+      catch(e){ throw new Error('Please ask the administrator to reset your password.'); }
+    },
+    saveDoc: function(uid, col, item){
+      if (!uid || !item || !item.id) return Promise.resolve({ ok: false, err: 'missing-args' });
+      return enqueue(async function(){
+        try { await upsert(uid, col, item); return { ok: true }; }
+        catch(e){ console.warn('Cloud save failed:', e.message); return { ok: false, err: e.message }; }
+      });
+    },
+    saveMany: function(uid, col, items){
+      if (!uid || !items || !items.length) return Promise.resolve({ ok: 0, fail: 0, errors: [] });
+      return enqueue(async function(){
+        var ok = 0, fail = 0, errors = [];
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i];
+          if (!item || !item.id) continue;
+          try { await upsert(uid, col, item); ok++; }
+          catch(e){ fail++; errors.push({ id: item.id, msg: e.message }); console.warn('Cloud save failed for', item.id, ':', e.message); }
+        }
+        return { ok: ok, fail: fail, errors: errors };
+      });
+    },
+    loadAll: async function(uid, col){
+      if (!uid) return [];
+      try {
+        var items = [], map = {}, page = 1;
+        sent[col] = sent[col] || {};
+        while (true) {
+          var r = await api('/api/collections/' + COLL + '/records?page=' + page + '&perPage=200&filter=' + encodeURIComponent('col="' + col + '"'));
+          (r.items || []).forEach(function(x){ map[x.itemId] = x.id; items.push(x.data); sent[col][x.itemId] = JSON.stringify(x.data); });
+          if (page >= (r.totalPages || 1)) break;
+          page++;
+        }
+        idx[col] = map;
+        return items;
+      } catch(e){ console.warn('Cloud load failed:', e.message); return []; }
+    },
+    deleteOne: function(uid, col, id){
+      if (!uid || !id) return Promise.resolve();
+      return enqueue(async function(){
+        try {
+          if (!idx[col]) await loadIndex(col);
+          var rid = idx[col][id];
+          if (rid) { await api('/api/collections/' + COLL + '/records/' + rid, { method: 'DELETE' }); delete idx[col][id]; if (sent[col]) delete sent[col][id]; }
+        } catch(e){ console.warn('Cloud delete failed:', e.message); }
+      });
+    }
+  };
+  window.dispatchEvent(new Event('urFBReady'));
+})();
 </script>
 
 <!-- ── LOGIN OVERLAY (shown until user authenticates) ── -->
@@ -1908,7 +1999,7 @@ async function urSyncNow(){
   }
 }
 
-// Wire up auth listener once Firebase SDK is ready
+// Wire up auth listener once the cloud layer is ready
 function urInitAuth(){
   if(!window.urFB){ setTimeout(urInitAuth, 100); return; }
   // Use embedded logo on login screen
@@ -1942,7 +2033,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var el=document.getElementById(id);
     if(el)el.addEventListener('keydown',function(e){if(e.key==='Enter')urDoAuth();});
   });
-  // Start Firebase auth listener (waits for SDK if not yet loaded)
+  // Start auth listener (waits for cloud layer if not yet loaded)
   if(window.urFB){ urInitAuth(); }
   else { window.addEventListener('urFBReady', urInitAuth, {once:true}); }
 });

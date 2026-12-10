@@ -1,7 +1,7 @@
 // Urban Roti — Service Worker
 // Bump CACHE_VERSION on every deploy so installed clients get fresh files.
 
-const CACHE_VERSION = 'urban-roti-v21';
+const CACHE_VERSION = 'urban-roti-v22';
 
 const APP_SHELL = [
   './',
@@ -40,7 +40,8 @@ self.addEventListener('fetch', (event) => {
   const isHTML = req.mode === 'navigate' ||
     (req.headers.get('accept') || '').includes('text/html');
 
-  if (!sameOrigin && (url.host.includes('firebaseio.com') ||
+  if (!sameOrigin && (url.host.includes('synology.me') ||
+      url.host.includes('firebaseio.com') ||
       url.host.includes('googleapis.com') ||
       url.host.includes('firestore.googleapis.com') ||
       url.host.includes('identitytoolkit.googleapis.com'))) {
