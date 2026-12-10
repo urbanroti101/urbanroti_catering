@@ -350,16 +350,23 @@ body{font-family:'Nunito',sans-serif;color:var(--ink);font-size:15px;line-height
     return map;
   }
 
-  async function upsert(uid, col, item){
+  async function upsert(uid, col, item, force){
     var json = JSON.stringify(item);
     sent[col] = sent[col] || {};
-    if (sent[col][item.id] === json) return;                 // unchanged, skip
+    if (!force && sent[col][item.id] === json) return;       // unchanged, skip
     if (!idx[col]) await loadIndex(col);
     var rid = idx[col][item.id];
+    var rec = null;
     if (rid) {
-      await api('/api/collections/' + COLL + '/records/' + rid, { method: 'PATCH', body: JSON.stringify({ data: item }) });
-    } else {
-      var rec = await api('/api/collections/' + COLL + '/records', { method: 'POST', body: JSON.stringify({ owner: uid, col: col, itemId: item.id, data: item }) });
+      try {
+        await api('/api/collections/' + COLL + '/records/' + rid, { method: 'PATCH', body: JSON.stringify({ data: item }) });
+      } catch(e){
+        if (e.status !== 404) throw e;
+        rid = null;                                           // record was removed on the NAS: create it again
+      }
+    }
+    if (!rid) {
+      rec = await api('/api/collections/' + COLL + '/records', { method: 'POST', body: JSON.stringify({ owner: uid, col: col, itemId: item.id, data: item }) });
       idx[col][item.id] = rec.id;
     }
     sent[col][item.id] = json;
@@ -405,14 +412,15 @@ body{font-family:'Nunito',sans-serif;color:var(--ink);font-size:15px;line-height
         catch(e){ console.warn('Cloud save failed:', e.message); return { ok: false, err: e.message }; }
       });
     },
-    saveMany: function(uid, col, items){
+    saveMany: function(uid, col, items, force){
       if (!uid || !items || !items.length) return Promise.resolve({ ok: 0, fail: 0, errors: [] });
       return enqueue(async function(){
         var ok = 0, fail = 0, errors = [];
+        if (force) { try { await loadIndex(col); } catch(e){} }   // refresh what the NAS really holds
         for (var i = 0; i < items.length; i++) {
           var item = items[i];
           if (!item || !item.id) continue;
-          try { await upsert(uid, col, item); ok++; }
+          try { await upsert(uid, col, item, force); ok++; }
           catch(e){ fail++; errors.push({ id: item.id, msg: e.message }); console.warn('Cloud save failed for', item.id, ':', e.message); }
         }
         return { ok: ok, fail: fail, errors: errors };
@@ -486,7 +494,7 @@ body{font-family:'Nunito',sans-serif;color:var(--ink);font-size:15px;line-height
     <div style="display:flex;align-items:center">
       <span class="user-chip" id="user-chip" style="display:none"></span>
       <button class="hdr-ic" onclick="go('history')" aria-label="Records"><span style="width:18px;height:18px;display:block"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/></svg></span></button>
-      <button class="logout-btn" id="sync-btn" onclick="urSyncNow()" title="Sync to cloud" style="display:none"><img src="data:image/png;base64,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" alt="Sync" style="width:21px;height:21px;vertical-align:middle;display:block"></button>
+      <button class="logout-btn" id="sync-btn" onclick="urSyncNow()" title="Sync to NAS" style="display:none"><img src="data:image/png;base64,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" alt="Sync" style="width:21px;height:21px;vertical-align:middle;display:block"></button>
       <button class="logout-btn" id="logout-btn" onclick="urLogout()" title="Sign out" style="display:none"><img src="data:image/png;base64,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" alt="Sign out" style="width:22px;height:22px;vertical-align:middle;display:block"></button>
     </div>
   </div>
@@ -694,21 +702,27 @@ function render(){
 function to12hr(t){if(!t)return{h:'12',m:'00',ap:'AM'};var p=t.split(':').map(Number),h=p[0],m=p[1]||0,ap=h>=12?'PM':'AM',h12=h%12||12;return{h:String(h12),m:String(m).padStart(2,'0'),ap:ap}}
 function to24hr(h,m,ap){var h24=parseInt(h);if(ap==='PM'&&h24!==12)h24+=12;if(ap==='AM'&&h24===12)h24=0;return String(h24).padStart(2,'0')+':'+m}
 
-// ── POSTAL CODE AUTO-FETCH (OneMap Singapore) ──
+// ── POSTAL CODE AUTO-FETCH (OpenStreetMap Nominatim; OneMap now needs a login) ──
 async function fetchPostal(code){
   var el=document.getElementById('postal-status');
   if(!el)return;
   if(!/^\d{6}$/.test(code)){el.textContent='';return}
   el.textContent='🔍 Looking up...';el.style.color='var(--muted)';
   try{
-    var res=await fetch('https://www.onemap.gov.sg/api/common/elastic/search?searchVal='+code+'&returnGeom=N&getAddrDetails=Y');
+    var res=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=sg&limit=10&postalcode='+code,{headers:{'Accept':'application/json'}});
+    if(!res.ok)throw new Error('http '+res.status);
     var data=await res.json();
-    if(data.found>0){
-      var r=data.results[0];
+    var hit=null;
+    for(var i=0;i<data.length;i++){
+      var ad=data[i].address||{};
+      if(String(ad.postcode||'')===code&&(ad.road||ad.building||ad.house_number)){hit=ad;break}
+    }
+    if(!hit){for(var j=0;j<data.length;j++){var a2=data[j].address||{};if(a2.road||a2.building){hit=a2;break}}}
+    if(hit){
       var addr='';
-      if(r.BLK_NO&&r.BLK_NO!=='NIL')addr+=r.BLK_NO+' ';
-      addr+=r.ROAD_NAME;
-      if(r.BUILDING&&r.BUILDING!=='NIL')addr+=', '+r.BUILDING;
+      if(hit.house_number)addr+=hit.house_number+' ';
+      if(hit.road)addr+=hit.road;
+      if(hit.building&&hit.building!==hit.road)addr+=(addr?', ':'')+hit.building;
       addr+=', Singapore '+code;
       var ve=document.getElementById('ve');
       if(ve)ve.value=addr;
@@ -1985,9 +1999,9 @@ async function urSyncNow(){
   var qs = (DB.quotes()||[]).map(DB._clean);
   var is = (DB.invs()||[]).map(DB._clean);
   toast('Syncing '+qs.length+' quotes + '+is.length+' invoices…','ok');
-  var r1 = await window.urFB.saveMany(uid, 'quotes', qs);
-  var r2 = await window.urFB.saveMany(uid, 'invoices', is);
-  var msg = '✓ '+ (r1.ok+r2.ok) +' saved';
+  var r1 = await window.urFB.saveMany(uid, 'quotes', qs, true);
+  var r2 = await window.urFB.saveMany(uid, 'invoices', is, true);
+  var msg = '✓ '+ (r1.ok+r2.ok) +' saved to NAS';
   if(r1.fail+r2.fail > 0){
     msg += ' • ✗ '+(r1.fail+r2.fail)+' failed';
     var firstErr = (r1.errors[0]||r2.errors[0]||{}).msg || '';
