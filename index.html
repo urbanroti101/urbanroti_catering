@@ -1927,7 +1927,6 @@ async function urForgotPw(){
 async function urLogout(){
   if(!confirm('Sign out? Your data is safely stored in your account and will load on next sign-in.')) return;
   try { await window.urFB.signOut(); } catch{}
-  try { localStorage.removeItem('pbtoken'); } catch{}
   // Clear local data so next user starts fresh
   try {
     localStorage.removeItem('ur_quotes');
@@ -1977,8 +1976,6 @@ function urShowApp(user){
 }
 
 function urShowLogin(){
-  // Common sign-in page: on GitHub Pages, signed-out users go to the portal (add ?direct=1 to use this page's own sign-in).
-  if(location.hostname.endsWith('.github.io') && !/[?&]direct=1/.test(location.search)){ location.replace('https://urbanroti101.github.io/urbanroti_portal/?app=catering'); return; }
   document.getElementById('login-overlay').classList.remove('hidden');
   document.getElementById('user-chip').style.display = 'none';
   document.getElementById('logout-btn').style.display = 'none';
