@@ -291,10 +291,13 @@ body{font-family:'Nunito',sans-serif;color:var(--ink);font-size:15px;line-height
 .acct-menu .logout-btn{width:100%;margin:0;justify-content:flex-start;gap:10px;color:#fff;font:600 14px Inter,sans-serif}
 .acct-menu .logout-btn:not([style*="none"]){display:flex!important}
 .acct-menu img{width:20px;height:20px}
-.acct-menu #logout-btn{gap:14px;margin-top:4px;padding:8px 18px 8px 10px;border-radius:14px;background:var(--cream2);color:var(--ink);font-size:16px;font-weight:700;white-space:nowrap}
-.acct-menu #logout-btn:hover{background:var(--cream3)}
-#logout-btn .lo-ic{width:40px;height:40px;border-radius:50%;background:var(--clay);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-#logout-btn .lo-ic svg{width:21px;height:21px}
+.acct-menu{min-width:210px}
+.acct-menu .logout-btn{position:relative;z-index:1;height:54px;padding:0 10px;gap:12px;font-size:16px;font-weight:600;white-space:nowrap;background:none}
+.acct-menu #logout-btn{margin-top:6px}
+.lo-ic{width:36px;height:36px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .3s}
+.acct-menu .logout-btn.sel .lo-ic{background:var(--clay)}
+#menu-ring{position:absolute;left:6px;right:6px;top:0;height:54px;box-sizing:border-box;border:1.5px solid var(--clay);border-radius:12px;pointer-events:none;transition:transform .3s ease}
+@media (prefers-reduced-motion:reduce){#menu-ring{transition:none}}
 #s-home{font-family:Inter,sans-serif;background:#F9F7F4}
 .hero{background:#2F2D2E;border:0;padding:14px 20px 22px}.hero::before{display:none}
 .hero-tag{color:#F59A5B;font-size:11px}.hero-h{font-size:36px;margin:4px 0}.hero-h em{color:#FF9A57}.hero-p{color:#D5D0CD;font-size:14px}
@@ -536,7 +539,7 @@ body{font-family:'Nunito',sans-serif;color:var(--ink);font-size:15px;line-height
       <div class="hdr-name">Urban <em>Roti</em></div>
     </div>
     <details class="acct"><summary><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="user-chip" id="user-chip" style="display:none"></span><span class="acct-fb">Account</span><svg class="cv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-      <div class="acct-menu" onclick="this.parentNode.open=false"><button class="logout-btn" id="sync-btn" onclick="urSyncNow()" title="Sync to NAS" style="display:none"><img src="data:image/png;base64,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" alt="Sync" style="width:21px;height:21px;vertical-align:middle;display:block"><span>Sync to NAS</span></button><button class="logout-btn" id="logout-btn" onclick="urLogout()" title="Log Out" style="display:none"><span class="lo-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3M3 12h12M11 8l4 4-4 4"/></svg></span><span>Log Out</span></button></div></details>
+      <div class="acct-menu" onclick="this.parentNode.open=false"><div id="menu-ring" aria-hidden="true"></div><button class="logout-btn" id="sync-btn" onclick="urSyncNow()" title="Sync to NAS" style="display:none"><span class="lo-ic"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAF3UlEQVR42r1aa4hVVRT+1r13HpljNumEYBERlNnLKCwrYZBSRoJseoeU/ZgmjCJCSiJC6kcQgQVKMAkRSPUjgoKJGkEsm7KnlUURDvgjmJGxbBqdx73nfP2YtWO53efec8891w2bc+7h7L3XXutba39rnStooJEUACURKZtnXQAWAFgE4FwAbQCOAxgD8A+AcRGZ1XdbAEQiEmeVQRoQvgCAIkKSnQBuAtCt/QoApcCwEQD7AewB8IWIjOhcRRGJcKaaCu/u+0ju5aktJlnxeuS98wvJF0gudps4U8KLXleQHDIClbVHuoFQi/SdGfPsR5K9/vxNEdxpnuRGkn8ZbZdZf6uYcVMkXzTKKTRD+KLeP+0JEbOxVjH3u0i2524JI/wTRutRgkAO/7PaZ/RarjKGRhG7SM4nWchlE8asG0hOVxEkTmmNau85SD2U1rFLtaKNiMQkLwUwoDGdXvh1v92zwwAGAfwAYBRABKATwHIAawFcHxgLfa8E4CCAffosbhT3rn/sacg3O0n+TPJOkguTnJBkB8lVJD81Y23UOk5yRS4+YCLOpgSHdfczJF/WU/U0x9deCMzfT3Jc53DQvCuXM8HgvoPkSEDbzolPkHzEt1oKqzrlrCZ5ROd83p8jsxVIlvT6pDGz74QRyT7HaepdzKxxG8nXnaVygY5qYQHJ70xY9OP2dn2/NeuiSVAxFriQZEdd1jAxf53RdOzB6CDJs2pBpk64+td5JL8l+Y61WD0T7gyclJE67e15EjArPMmSwukts+6WejfRRvKwh3+3kX0k23M7KcORb4tZO9Iota4mTzITXBc4Ld3vvmbQX7P2eiV3ZY+yjJJcVnVtg//HPaHddYJkVx7YTxB+Ocmjgcjn7g9UdWoT2gY82LgJBpuYX5xD8quEE98+e9v4ivh4ctzjAsNV7HU4T76uwhdVcW8AWAmgksDRiirfRgBbRaSiz07TRDvJrz0LuN3fXVc0SK/9rWadapQ7Umo+TbInabLFJH/1iJbzge68HNjg/oGMidAEyRtKjjKLCA3Fbg1UL2YATFqouU2bsenLIXM0vQ3AJQB2KJ0uA1gKoFfloFl/AsD7WpoRAO0ArhSS/QCuATCtAxbqBB3eBGWd4E8ALYq/UQCviMhMIxDS0ozodSWAz3UNai8A+APALSIydooVlZ9PZjTjvXk5tQnh3R5prJh8o9MPoQURGQZwP4BZ1XK1LCjWKAEAz4rIe6q5OAefdkKdbzI0G+snDYT/bwWSJRH5CMBLajYbNkMbKAHYDeDVvKKRF8KXeRtyshwTkVmt4jGUOQnJ3SkOki/rprj1QWkogYPtTAzh3mn4TZWjfMzwkUKep7H2JcYffRrzaFoedLkKanOBMsmTJNc2o3Jm1t4cSF+dAq+uh432KO+PjPafapLwotT8bJLDHmzcRn73iwZpctVnjAbe1EVKDSfcyev1BqiE87vXsqaV7ypDbK+W/uWA/fkkDwWw72C8pi4K45VVllYTNisvUsFb9X5HIH11dagDCi/Jo2Lh8Nqii96ahZ3qPC3GceNAzdRBqb8hBuwl3M7Jt+nkR0iu9soxNQtbXnVuKvBRxDrvvLxKjc4v7lPnmtZFxkk+llBfChartCSz3eS9caA8T5IP5hL5vGR/IvCNICa5h+TN7pQOKYBkp/L/3xIKxDbyfGgtm/krpaG5FwP4AMBVSrSKgRI5AHwPYAjAIQDjyq+WALgWQI9JV1GlVD8GYJWIjLh8JQ/obKrCk/L4wBEpdE6SXJ/boemdlAMphHVfIme9XqkxJh3naTAStZlN+HE7S4s92rDZhczcma73cXubmprmQ3a9zULxKMl7mvKJNWQJvb9Dq9Su1foSGZuyiBV+sBkUPa1jn0fyOZI/pfirgd8+IflwyMJZ8tBMm3B/0CB5EYAbAazB3J8+LgsMOaGhdS+AzwDsF5F/neBZQ6Xk4BdF93cb5SuLtCTThbm/20wB+Fv7hIgcM+NbAFSy1JVc+w/HAAI0uA03KwAAAABJRU5ErkJggg==" alt="Sync" style="width:21px;height:21px;vertical-align:middle;display:block"></span><span>Sync to NAS</span></button><button class="logout-btn" id="logout-btn" onclick="urLogout()" title="Log Out" style="display:none"><span class="lo-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3M3 12h12M11 8l4 4-4 4"/></svg></span><span>Log Out</span></button></div></details>
   </div>
   <div id="screens">
     <div class="screen active" id="s-home">
@@ -2108,6 +2111,29 @@ if('serviceWorker' in navigator && location.protocol !== 'file:'){
 // Capture Android install prompt (available if you want an in-app Install button later)
 window._deferredInstall=null;
 window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window._deferredInstall=e;});
+</script>
+<script>
+(function(){
+  var acct=document.querySelector('.acct'),ring=document.getElementById('menu-ring'),
+      sync=document.getElementById('sync-btn'),out=document.getElementById('logout-btn'),busy=false;
+  function sel(btn){
+    sync.classList.toggle('sel',btn===sync); out.classList.toggle('sel',btn===out);
+    ring.style.transform='translateY('+btn.offsetTop+'px)';
+  }
+  acct.addEventListener('toggle',function(){
+    if(!acct.open) return;
+    ring.style.transition='none';
+    sel(sync.offsetParent?sync:out);
+    ring.offsetHeight; ring.style.transition='';
+  });
+  sync.addEventListener('click',function(){ sel(sync); });
+  out.onclick=function(e){
+    e.stopPropagation();
+    if(busy) return; busy=true;
+    sel(out);
+    setTimeout(function(){ acct.open=false; busy=false; urLogout(); },400);
+  };
+})();
 </script>
 </body>
 </html>
